@@ -1,0 +1,79 @@
+name: vigia
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: vigia
+  cancel-in-progress: false
+jobs:
+  vigiar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Estado anterior
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: estado.json
+          key: vigia-${{ github.run_id }}
+          restore-keys: vigia-
+      - name: Conferir o servidor de casa
+        env:
+          TOKEN: ${{ secrets.WATCHDOG_TOKEN }}
+          WEBHOOK: ${{ secrets.ALERT_WEBHOOK }}
+        run: python3 - <<'PY'
+          import json, time, urllib.request
+          AGORA, LIMITE, LEMBRETE = int(time.time()), 600, 6 * 3600
+          try:
+              estado = json.load(open('estado.json'))
+          except Exception:
+              estado = {'alerta': False, 'desde': None, 'avisado': 0}
+          problema = None
+          try:
+              req = urllib.request.Request('https://yoshi-license-studio.vercel.app/api/heartbeat',
+                                           headers={'X-Watchdog-Token': __import__('os').environ['TOKEN'],
+                                                    'User-Agent': 'yoshi-vigia'})
+              dados = json.load(urllib.request.urlopen(req, timeout=25))
+              if not dados.get('available'):
+                  problema = 'Sem resumo do servidor de casa no banco (' + str(dados.get('reason')) + ').'
+              elif dados['age_s'] > LIMITE:
+                  problema = f"Último sinal do servidor de casa há {dados['age_s'] // 60} min."
+          except Exception as erro:
+              problema = 'A Central não respondeu ao vigia (' + type(erro).__name__ + ').'
+          def avisar(titulo, texto, cor):
+              corpo = json.dumps({'username': 'Vigia externo', 'embeds': [{'title': titulo, 'description': texto,
+                                  'color': cor}]}).encode()
+              urllib.request.urlopen(urllib.request.Request(__import__('os').environ['WEBHOOK'], data=corpo,
+                                     headers={'Content-Type': 'application/json', 'User-Agent': 'yoshi-vigia'}), timeout=20)
+          if problema and not estado['alerta']:
+              avisar('🔴 Servidor de casa sem sinal', problema + '\nO Proxmox pode estar desligado, travado ou sem internet.', 0xE5484D)
+              estado = {'alerta': True, 'desde': AGORA, 'avisado': AGORA}
+          elif problema and AGORA - estado['avisado'] >= LEMBRETE:
+              avisar('🟠 Continua: servidor de casa sem sinal', problema, 0xF5A524)
+              estado['avisado'] = AGORA
+          elif not problema and estado['alerta']:
+              minutos = (AGORA - (estado['desde'] or AGORA)) // 60
+              avisar('🟢 Normalizado: servidor de casa voltou', f'Ficou sem sinal por cerca de {minutos} min.', 0x30A46C)
+              estado = {'alerta': False, 'desde': None, 'avisado': 0}
+          json.dump(estado, open('estado.json', 'w'))
+          print('problema:', bool(problema), 'alerta:', estado['alerta'])
+          PY
+      - name: Guardar estado
+        if: always()
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: estado.json
+          key: vigia-${{ github.run_id }}
+      - name: Manter o agendamento vivo
+        # O GitHub pausa agendamentos de repositório público sem atividade por 60 dias.
+        run: |
+          ultimo=$(curl -s -H "Authorization: Bearer ${{ github.token }}" \
+            "https://api.github.com/repos/${{ github.repository }}/commits?per_page=1" | python3 -c "import json,sys;print(json.load(sys.stdin)[0]['commit']['committer']['date'])")
+          if [ $(( $(date +%s) - $(date -d "$ultimo" +%s) )) -gt $((45*86400)) ]; then
+            git init -q . && git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
+            git fetch -q --depth 1 origin main && git checkout -q main
+            git -c user.name=vigia -c user.email=vigia@users.noreply.github.com commit -q --allow-empty -m "Mantém o vigia ativo"
+            git push -q origin main
+          fi
