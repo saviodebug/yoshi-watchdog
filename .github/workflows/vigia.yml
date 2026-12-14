@@ -23,7 +23,8 @@ jobs:
         env:
           TOKEN: ${{ secrets.WATCHDOG_TOKEN }}
           WEBHOOK: ${{ secrets.ALERT_WEBHOOK }}
-        run: python3 - <<'PY'
+        run: |
+          python3 - <<'PY'
           import json, time, urllib.request
           AGORA, LIMITE, LEMBRETE = int(time.time()), 600, 6 * 3600
           try:
