@@ -6,7 +6,7 @@ monitor rodando dentro dele não conseguiria avisar.
 
 ## Como funciona
 
-O workflow [`vigia.yml`](.github/workflows/vigia.yml) roda a cada 5 minutos (e manualmente):
+O workflow [`vigia.yml`](.github/workflows/vigia.yml) está agendado a cada 5 minutos e também roda manualmente. O GitHub não garante esse intervalo em agendamentos: na prática ele já rodou com horas de diferença, então o vigia serve de aviso tardio, não de monitor em tempo real. Ele também desativa agendamentos de repositórios sem commits por 60 dias.
 
 1. Consulta o endpoint de heartbeat da YOSHI Central, autenticado com um token próprio do vigia.
    A Central responde há quanto tempo recebeu o último resumo publicado pelo servidor de casa.
