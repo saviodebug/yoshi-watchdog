@@ -34,6 +34,9 @@ Segredos do repositório (Settings → Secrets and variables → Actions):
 Permissões: o `GITHUB_TOKEN` só tem `contents: write`, usado apenas no commit de manutenção.
 A action de terceiros (`actions/cache`) está fixada por SHA.
 
+O workflow [`lint.yml`](.github/workflows/lint.yml) roda o actionlint (com shellcheck nos passos
+`run`) e compila o Python embutido no vigia sempre que um workflow muda. Ele só lê o repositório.
+
 ## Licença
 
 O repositório ainda não tem arquivo de licença.
